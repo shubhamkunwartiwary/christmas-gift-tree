@@ -5,14 +5,14 @@
 //   a short greeting, and a paragraph. Keep the same 6 objects.
 // - finale: the message shown after all 6 gifts are opened.
 
-export const recipient = "My Love";
+export const recipient = "My Khuii";
 
 export const gifts = [
   {
     id: 1,
     wrap: "#b8322c",
     ribbon: "#f6c76a",
-    greeting: "Merry Christmas, my love",
+    greeting: "Merry Christmas, my Khuii",
     paragraph:
       "Every Christmas feels warmer with you in it. This year I wanted to give you something made just for you. Six small gifts, and one big feeling behind all of them. Thank you for being my favourite person.",
   },
@@ -54,7 +54,7 @@ export const gifts = [
     ribbon: "#f6c76a",
     greeting: "The one I mean the most",
     paragraph:
-      "Of all the things I could say, this one matters most: you are my home. Every plan, every holiday, every quiet evening is better with you in it. Merry Christmas, my love.",
+      "Of all the things I could say, this one matters most: you are my home. Every plan, every holiday, every quiet evening is better with you in it. Merry Christmas, my Khuii.",
   },
 ];
 
