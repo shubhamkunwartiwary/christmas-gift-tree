@@ -486,6 +486,195 @@ export default function Scene({ gifts, opened, finale, onGiftTap, talking, onSno
       scene.add(sm);
     }
 
+    // ---------- Santa's sleigh: flies across the sky every 30 seconds ----------
+    let santa = null;
+    let santaHaloMat = null;
+    const santaMats = [];
+    const santaDeer = [];
+    {
+      const g = new THREE.Group();
+      const coat = new THREE.MeshStandardMaterial({
+        color: 0xc0282f,
+        roughness: 0.5,
+        emissive: 0x4a0c10,
+        emissiveIntensity: 0.8,
+      });
+      const trimGold = new THREE.MeshStandardMaterial({
+        color: 0xf6c76a,
+        roughness: 0.32,
+        metalness: 0.75,
+        emissive: 0x4a3610,
+        emissiveIntensity: 0.6,
+      });
+      const white = new THREE.MeshStandardMaterial({
+        color: 0xf6f9ff,
+        roughness: 0.7,
+        emissive: 0x2c3446,
+        emissiveIntensity: 0.5,
+      });
+      const skin = new THREE.MeshStandardMaterial({
+        color: 0xf1c9a5,
+        roughness: 0.75,
+        emissive: 0x3a2a20,
+        emissiveIntensity: 0.5,
+      });
+      const coal = new THREE.MeshStandardMaterial({ color: 0x181b22, roughness: 0.55 });
+      const fur = new THREE.MeshStandardMaterial({
+        color: 0x7a4d2b,
+        roughness: 0.85,
+        emissive: 0x241708,
+        emissiveIntensity: 0.7,
+      });
+      const antler = new THREE.MeshStandardMaterial({
+        color: 0xd9c6a4,
+        roughness: 0.8,
+        emissive: 0x2e2718,
+        emissiveIntensity: 0.5,
+      });
+      santaMats.push(coat, trimGold, white, skin, coal, fur, antler);
+
+      const sleigh = new THREE.Group();
+      const body = new THREE.Mesh(new RoundedBoxGeometry(1.6, 0.56, 0.82, 3, 0.16), coat);
+      body.position.set(0, 0.14, 0);
+      sleigh.add(body);
+      const backRest = new THREE.Mesh(new RoundedBoxGeometry(0.3, 0.66, 0.8, 3, 0.13), coat);
+      backRest.position.set(-0.66, 0.5, 0);
+      backRest.rotation.z = 0.2;
+      sleigh.add(backRest);
+      const rim = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.07, 0.87), trimGold);
+      rim.position.set(0, 0.36, 0);
+      sleigh.add(rim);
+      for (const s of [-1, 1]) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.06, 0.07), trimGold);
+        rail.position.set(0.12, -0.36, s * 0.37);
+        sleigh.add(rail);
+        for (const px of [-0.36, 0.52]) {
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.4, 6), trimGold);
+          post.position.set(px, -0.18, s * 0.35);
+          sleigh.add(post);
+        }
+        const curl = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.032, 6, 14, Math.PI), trimGold);
+        curl.position.set(1.06, -0.3, s * 0.37);
+        curl.rotation.set(0, Math.PI / 2, -0.5);
+        sleigh.add(curl);
+      }
+
+      // Santa
+      const belly = new THREE.Mesh(new THREE.SphereGeometry(0.27, 16, 12), coat);
+      belly.position.set(-0.02, 0.48, 0);
+      sleigh.add(belly);
+      const belt = new THREE.Mesh(new THREE.TorusGeometry(0.235, 0.05, 8, 20), coal);
+      belt.rotation.x = Math.PI / 2;
+      belt.position.set(-0.02, 0.44, 0);
+      sleigh.add(belt);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 16, 12), skin);
+      head.position.set(0.02, 0.83, 0);
+      sleigh.add(head);
+      const beard = new THREE.Mesh(new THREE.SphereGeometry(0.135, 14, 10), white);
+      beard.scale.set(1, 1.15, 0.95);
+      beard.position.set(0.09, 0.76, 0);
+      sleigh.add(beard);
+      const hatBrim = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.045, 8, 20), white);
+      hatBrim.rotation.x = Math.PI / 2;
+      hatBrim.position.set(0.02, 0.93, 0);
+      sleigh.add(hatBrim);
+      const hat = new THREE.Mesh(new THREE.ConeGeometry(0.135, 0.34, 14), coat);
+      hat.position.set(-0.05, 1.04, 0);
+      hat.rotation.z = 0.5;
+      sleigh.add(hat);
+      const pom = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), white);
+      pom.position.set(-0.2, 1.12, 0);
+      sleigh.add(pom);
+      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.46, 8), coat);
+      arm.position.set(0.24, 0.6, 0.12);
+      arm.rotation.set(0.2, 0, -1.15);
+      sleigh.add(arm);
+      const lantern = new THREE.Mesh(
+        new THREE.SphereGeometry(0.055, 10, 8),
+        new THREE.MeshBasicMaterial({ color: 0xffd59a }),
+      );
+      lantern.position.set(-0.72, 0.92, 0.26);
+      sleigh.add(lantern);
+      const reins = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.018, 0.018), coal);
+      reins.position.set(1.55, 0.56, 0.13);
+      reins.rotation.z = 0.06;
+      sleigh.add(reins);
+      g.add(sleigh);
+
+      const makeDeer = (x, baseY, lead) => {
+        const d = new THREE.Group();
+        d.position.set(x, baseY, 0);
+        d.userData.baseY = baseY;
+        const torso = new THREE.Mesh(new THREE.SphereGeometry(0.32, 14, 10), fur);
+        torso.scale.set(1.5, 0.9, 0.82);
+        d.add(torso);
+        const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.16, 0.52, 8), fur);
+        neck.position.set(0.4, 0.24, 0);
+        neck.rotation.z = -0.55;
+        d.add(neck);
+        const deerHead = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 10), fur);
+        deerHead.scale.set(1.25, 0.95, 0.85);
+        deerHead.position.set(0.6, 0.44, 0);
+        d.add(deerHead);
+        for (const s of [-1, 1]) {
+          const a1 = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.024, 0.3, 5), antler);
+          a1.position.set(0.58, 0.64, s * 0.07);
+          a1.rotation.set(s * 0.4, 0, 0.15);
+          d.add(a1);
+          const a2 = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.019, 0.2, 5), antler);
+          a2.position.set(0.53, 0.76, s * 0.13);
+          a2.rotation.set(s * 0.75, 0, 0.45);
+          d.add(a2);
+        }
+        for (const lx of [-0.24, 0.26]) {
+          for (const lz of [-0.15, 0.15]) {
+            const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.028, 0.44, 6), fur);
+            leg.position.set(lx, -0.35, lz);
+            d.add(leg);
+          }
+        }
+        const tail = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), white);
+        tail.position.set(-0.46, 0.12, 0);
+        d.add(tail);
+        if (lead) {
+          const nose = new THREE.Mesh(
+            new THREE.SphereGeometry(0.062, 10, 8),
+            new THREE.MeshBasicMaterial({ color: 0xff5a4a }),
+          );
+          nose.position.set(0.75, 0.42, 0);
+          d.add(nose);
+        }
+        santaDeer.push(d);
+        return d;
+      };
+      g.add(makeDeer(1.75, 0, false));
+      g.add(makeDeer(3.0, 0.1, false));
+      g.add(makeDeer(4.25, -0.04, true));
+
+      const halo = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: glowTex,
+          color: 0xffc98a,
+          transparent: true,
+          opacity: 0.5,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          fog: false,
+          toneMapped: false,
+        }),
+      );
+      halo.position.set(-0.4, 0.72, 0.2);
+      halo.scale.setScalar(3.4);
+      g.add(halo);
+      santaHaloMat = halo.material;
+
+      for (const m of santaMats) m.transparent = true;
+      g.scale.setScalar(1.25);
+      g.visible = false;
+      santa = g;
+      scene.add(g);
+    }
+
     // ---------- Distant mountains ----------
     {
       const mrand = rng(21);
@@ -1373,6 +1562,34 @@ export default function Scene({ gifts, opened, finale, onGiftTap, talking, onSno
           b.geo.dispose();
           b.mat.dispose();
           bursts.splice(bi, 1);
+        }
+      }
+
+      // Santa: crosses the sky every 30 seconds
+      if (santa) {
+        const cycle = 30;
+        const flight = 13;
+        const phase = (((time - 6) % cycle) + cycle) % cycle;
+        const p = phase < flight ? phase / flight : -1;
+        if (p < 0 || reduceMotion) {
+          santa.visible = false;
+        } else {
+          santa.visible = true;
+          santa.position.set(
+            -20 + 40 * p,
+            7.9 + Math.sin(p * Math.PI) * 0.7 + Math.sin(time * 1.8) * 0.16,
+            -15.5 + Math.sin(p * Math.PI * 1.3) * 1.1,
+          );
+          santa.rotation.z = Math.sin(time * 1.6) * 0.05 - 0.06;
+          santa.rotation.y = -0.1 + Math.cos(time * 0.9) * 0.05;
+          const fade = Math.min(1, Math.min(p / 0.1, (1 - p) / 0.1));
+          for (const m of santaMats) m.opacity = fade;
+          if (santaHaloMat) santaHaloMat.opacity = 0.5 * fade;
+          for (let i = 0; i < santaDeer.length; i++) {
+            const d = santaDeer[i];
+            d.position.y = d.userData.baseY + Math.sin(time * 7 + i * 1.4) * 0.06;
+            d.rotation.z = Math.sin(time * 7 + i * 1.4) * 0.07;
+          }
         }
       }
 
