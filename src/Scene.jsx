@@ -343,6 +343,11 @@ export default function Scene({ gifts, opened, finale, onGiftTap, talking, onSno
     warm.position.set(0, 2.7, 1.5);
     scene.add(warm);
 
+    // Soft fill light on the back side, so the gifts behind the tree stay visible
+    const warmBack = new THREE.PointLight(0xffb066, 16, 0, 2);
+    warmBack.position.set(0, 2.7, -1.6);
+    scene.add(warmBack);
+
     // ---------- Moon in the sky ----------
     {
       const moonDisc = new THREE.Mesh(
@@ -488,6 +493,7 @@ export default function Scene({ gifts, opened, finale, onGiftTap, talking, onSno
 
     // ---------- Santa's sleigh: flies across the sky every 30 seconds ----------
     let santa = null;
+    let santaYaw = 0;
     let santaHaloMat = null;
     const santaMats = [];
     const santaDeer = [];
@@ -735,23 +741,19 @@ export default function Scene({ gifts, opened, finale, onGiftTap, talking, onSno
       scene.add(g);
     };
     {
+      // Pines stand well outside the camera path, so the view stays clear
+      // from every angle as the visitor turns around the tree.
       const prand = rng(9);
-      const spots = [
-        [-5.8, -2.0, 3.6],
-        [5.6, -2.6, 4.0],
-        [-7.2, 1.2, 2.8],
-        [7.0, 1.0, 3.1],
-        [-4.6, -5.6, 4.6],
-        [4.9, -5.8, 4.3],
-        [-8.6, -3.2, 4.8],
-        [8.8, -3.0, 4.5],
-        [-3.4, -8.4, 5.2],
-        [3.8, -8.6, 5.0],
-        [-10.5, 1.6, 4.0],
-        [10.8, 1.2, 4.2],
-      ];
-      for (const [x, z, h] of spots) {
-        addPine(x, z, h * (0.88 + prand() * 0.24), prand() * Math.PI * 2);
+      const count = 24;
+      for (let i = 0; i < count; i++) {
+        const a = (i / count) * Math.PI * 2 + prand() * 0.18;
+        const r = 25 + prand() * 9;
+        addPine(
+          Math.sin(a) * r,
+          Math.cos(a) * r,
+          8 + prand() * 4,
+          prand() * Math.PI * 2,
+        );
       }
     }
 
@@ -1106,10 +1108,10 @@ export default function Scene({ gifts, opened, finale, onGiftTap, talking, onSno
     const giftObjs = [];
     const auras = [];
     const n = gifts.length;
-    const GIFT_RADIUS = 2.5;
+    const GIFT_RADIUS = 3.0;
 
     gifts.forEach((def, i) => {
-      const angle = n === 1 ? 0 : -0.95 + (1.9 * i) / (n - 1);
+      const angle = (i / n) * Math.PI * 2 + 0.55;
       const size = GIFT_SIZE[i % GIFT_SIZE.length];
       const { w, h } = size;
 
@@ -1117,9 +1119,9 @@ export default function Scene({ gifts, opened, finale, onGiftTap, talking, onSno
       group.position.set(
         Math.sin(angle) * GIFT_RADIUS,
         0,
-        Math.cos(angle) * GIFT_RADIUS + 0.1,
+        Math.cos(angle) * GIFT_RADIUS,
       );
-      group.rotation.y = angle * 0.32 + ((i % 3) - 1) * 0.12;
+      group.rotation.y = angle + ((i % 3) - 1) * 0.12;
 
       const wrapTex = makeWrapTexture(def.wrap, def.ribbon, i % 6, 101 + i * 17);
       const wrapMat = new THREE.MeshPhysicalMaterial({
@@ -1384,11 +1386,25 @@ export default function Scene({ gifts, opened, finale, onGiftTap, talking, onSno
       snowmanScreen: () => {
         if (!snowman) return null;
         const p = new THREE.Vector3(-3.45, 1.9, 1.3).project(camera);
+        if (p.z > 1) return null;
         const w = container.clientWidth || window.innerWidth;
         const h = container.clientHeight || window.innerHeight;
+        const sx = (p.x * 0.5 + 0.5) * w;
+        const sy = (-p.y * 0.5 + 0.5) * h;
+        // No bubble while the snowman is out of view
+        if (sx < -40 || sx > w + 40 || sy < -40 || sy > h + 40) return null;
+        // No bubble while the tree hides him
+        const aim = new THREE.Vector3(-3.45, 1.3, 1.3).sub(camera.position);
+        const reach = aim.length();
+        raycaster.camera = camera;
+        raycaster.set(camera.position, aim.normalize());
+        const block = raycaster
+          .intersectObject(tree, true)
+          .find((h) => !h.object.isSprite);
+        if (block && block.distance < reach - 0.6) return null;
         return {
-          x: Math.min(Math.max((p.x * 0.5 + 0.5) * w, 122), w - 122),
-          y: Math.min(Math.max((-p.y * 0.5 + 0.5) * h, 128), h - 150),
+          x: Math.min(Math.max(sx, 122), w - 122),
+          y: Math.min(Math.max(sy, 128), h - 150),
         };
       },
     };
@@ -1397,12 +1413,32 @@ export default function Scene({ gifts, opened, finale, onGiftTap, talking, onSno
     const raycaster = new THREE.Raycaster();
     const ndc = new THREE.Vector2();
     let down = null;
+    let drag = null;
+    let yaw = 0;
+    let yawTarget = 0;
+    let yawVel = 0;
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     const onDown = (e) => {
       down = { x: e.clientX, y: e.clientY, t: performance.now() };
+      drag = { x: e.clientX, moved: 0 };
+      yawVel = 0;
+    };
+    const onMove = (e) => {
+      if (!drag) return;
+      const dx = e.clientX - drag.x;
+      drag.x = e.clientX;
+      drag.moved += Math.abs(dx);
+      const turn = -dx * 0.0072;
+      yawTarget += turn;
+      yawVel = yawVel * 0.6 + turn * 9;
+    };
+    const onCancel = () => {
+      drag = null;
+      down = null;
     };
     const onUp = (e) => {
+      drag = null;
       if (!down) return;
       const dx = e.clientX - down.x;
       const dy = e.clientY - down.y;
@@ -1437,7 +1473,10 @@ export default function Scene({ gifts, opened, finale, onGiftTap, talking, onSno
     };
 
     canvas.addEventListener("pointerdown", onDown);
+    canvas.addEventListener("pointermove", onMove);
     canvas.addEventListener("pointerup", onUp);
+    canvas.addEventListener("pointercancel", onCancel);
+    canvas.addEventListener("pointerleave", onCancel);
     window.addEventListener("resize", resize);
 
     // ---------- Animation loop ----------
@@ -1445,6 +1484,9 @@ export default function Scene({ gifts, opened, finale, onGiftTap, talking, onSno
     let raf = 0;
     let introT = reduceMotion ? 1 : 0;
     let talkK = 0;
+    let projT = 0;
+    let lastProj = null;
+    let projHidden = false;
 
     const tick = () => {
       raf = requestAnimationFrame(tick);
@@ -1458,7 +1500,13 @@ export default function Scene({ gifts, opened, finale, onGiftTap, talking, onSno
       const swirl = 1 - Math.pow(1 - introT, 2.2);
       const startle = 1 - fall;
       finaleK += (finaleTarget - finaleK) * Math.min(1, dt * 2.2);
-      const orbit = -(1 - swirl) * Math.PI * 2.35;
+      // Drag turns the view around the tree. After a flick it keeps gliding a little.
+      if (!drag) {
+        yawTarget += yawVel * dt;
+        yawVel *= Math.pow(0.02, dt);
+      }
+      yaw += (yawTarget - yaw) * Math.min(1, dt * 9);
+      const orbit = -(1 - swirl) * Math.PI * 2.35 + yaw;
       const orbitR = (4.2 + (dist - 4.2) * swirl) * (1 - 0.09 * finaleK);
       camera.position.set(
         Math.sin(orbit) * orbitR,
@@ -1573,15 +1621,19 @@ export default function Scene({ gifts, opened, finale, onGiftTap, talking, onSno
         const p = phase < flight ? phase / flight : -1;
         if (p < 0 || reduceMotion) {
           santa.visible = false;
+          santaYaw = yaw;
         } else {
           santa.visible = true;
+          // Fly across the part of the sky the visitor is looking at
+          const along = -20 + 40 * p;
+          const back = -15.5 + Math.sin(p * Math.PI * 1.3) * 1.1;
           santa.position.set(
-            -20 + 40 * p,
+            along * Math.cos(santaYaw) + back * Math.sin(santaYaw),
             7.9 + Math.sin(p * Math.PI) * 0.7 + Math.sin(time * 1.8) * 0.16,
-            -15.5 + Math.sin(p * Math.PI * 1.3) * 1.1,
+            -along * Math.sin(santaYaw) + back * Math.cos(santaYaw),
           );
           santa.rotation.z = Math.sin(time * 1.6) * 0.05 - 0.06;
-          santa.rotation.y = -0.1 + Math.cos(time * 0.9) * 0.05;
+          santa.rotation.y = santaYaw - 0.1 + Math.cos(time * 0.9) * 0.05;
           const fade = Math.min(1, Math.min(p / 0.1, (1 - p) / 0.1));
           for (const m of santaMats) m.opacity = fade;
           if (santaHaloMat) santaHaloMat.opacity = 0.5 * fade;
@@ -1607,6 +1659,29 @@ export default function Scene({ gifts, opened, finale, onGiftTap, talking, onSno
           Math.sin(hopT * Math.PI) * 0.16;
       }
 
+      // Keep the snowman's bubble on him while the view turns
+      projT += dt;
+      if (snowman && pointRef.current && projT > 0.1) {
+        projT = 0;
+        const sp = apiRef.current?.snowmanScreen?.();
+        if (!sp) {
+          if (!projHidden) {
+            projHidden = true;
+            lastProj = null;
+            pointRef.current(null);
+          }
+        } else if (
+          projHidden ||
+          !lastProj ||
+          Math.abs(sp.x - lastProj.x) > 6 ||
+          Math.abs(sp.y - lastProj.y) > 6
+        ) {
+          projHidden = false;
+          lastProj = sp;
+          pointRef.current(sp);
+        }
+      }
+
       renderer.render(scene, camera);
     };
     raf = requestAnimationFrame(tick);
@@ -1615,7 +1690,10 @@ export default function Scene({ gifts, opened, finale, onGiftTap, talking, onSno
       cancelAnimationFrame(raf);
       window.removeEventListener("resize", resize);
       canvas.removeEventListener("pointerdown", onDown);
+      canvas.removeEventListener("pointermove", onMove);
       canvas.removeEventListener("pointerup", onUp);
+      canvas.removeEventListener("pointercancel", onCancel);
+      canvas.removeEventListener("pointerleave", onCancel);
       apiRef.current = null;
       scene.traverse((obj) => {
         if (obj.geometry) obj.geometry.dispose();

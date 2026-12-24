@@ -27,6 +27,7 @@ export default function App() {
   );
   const [snow, setSnow] = useState({ on: false, text: "" });
   const [snowPos, setSnowPos] = useState({ x: 86, y: 420 });
+  const snowVisible = snow.on && !!snowPos;
   const [snowTick, setSnowTick] = useState(0);
   const snowIdx = useRef(0);
 
@@ -100,9 +101,9 @@ export default function App() {
 
       <div className="vignette" aria-hidden="true" />
 
-      {snow.text && (
+      {snow.text && snowPos && (
         <div
-          className={snow.on ? "snow-bubble is-on" : "snow-bubble"}
+          className={snowVisible ? "snow-bubble is-on" : "snow-bubble"}
           style={{ left: `${snowPos.x}px`, top: `${snowPos.y}px` }}
           aria-live="polite"
         >
@@ -120,7 +121,11 @@ export default function App() {
       {!active && (
         <p className="hint" aria-hidden="true">
           <span className="hint-icon">✦</span>
-          {allOpened ? "The star is shining for you" : "Tap a gift to open it"}
+          {allOpened
+            ? "The star is shining for you"
+            : opened.length
+              ? "Drag to find the rest · Tap a gift to open it"
+              : "Drag to look around · Can you find the 6 gifts?"}
           <span className="hint-icon">✦</span>
         </p>
       )}
